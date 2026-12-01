@@ -23,3 +23,5 @@ Keep the failed gate, corrective action and resulting claim when updating this r
 Run 4 reached the Rundeck login page while database migrations were still active. Its form login returned HTTP 404. The next run used three separate disposable API tokens with configured roles and waited for authenticated system readiness before provisioning the fixture project.
 
 [Run 5](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46685838062) deployed a ready Kubernetes replica and exposed an idempotence defect. The second Ansible run still reported a change because the implementation inferred reconciliation from client-side apply output. The replacement uses an API-server-side dry-run comparison and applies only when it detects drift.
+
+[Run 7](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46686247061) authenticated to Rundeck and imported the job. The API assigned an ID different from the harness's assumption. The corrected harness checks the import receipt's project, group and job name, then uses the server-assigned ID for all remaining checks.

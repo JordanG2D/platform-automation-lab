@@ -9,7 +9,6 @@ from urllib.request import Request, urlopen
 BASE = "http://127.0.0.1:4440"
 API = "/api/41"
 PROJECT = "platform-lab"
-JOB = "7b283067-16c6-483d-b305-4d2c7adeacad"
 
 
 def request(token, path, data=None, media="application/json", method=None):
@@ -27,8 +26,8 @@ def api(session, path, payload=None, method=None):
     return json.loads(raw)
 
 
-def run_job(session, mode):
-    return api(session, f"/job/{JOB}/run", {"options": {"mode": mode}}, "POST")
+def run_job(session, job_id, mode):
+    return api(session, f"/job/{job_id}/run", {"options": {"mode": mode}}, "POST")
 
 
 def await_execution(session, result, expected, marker):
@@ -65,21 +64,24 @@ def main():
         definition, "application/yaml",
     )
     imported = json.loads(raw)
-    assert any(job["id"] == JOB for job in imported["succeeded"]), imported
+    assert len(imported["succeeded"]) == 1 and not imported["failed"], imported
+    job = imported["succeeded"][0]
+    assert (job["project"], job["group"], job["name"]) == (PROJECT, "lab", "policy-readiness")
+    job_id = job["id"]
 
     operator = os.environ["LAB_OPERATOR_TOKEN"]
     viewer = os.environ["LAB_VIEWER_TOKEN"]
-    assert any(job["id"] == JOB for job in api(viewer, f"/project/{PROJECT}/jobs"))
-    await_execution(admin, run_job(operator, "check"), "succeeded", "POLICY_READY")
+    assert any(job["id"] == job_id for job in api(viewer, f"/project/{PROJECT}/jobs"))
+    await_execution(admin, run_job(operator, job_id, "check"), "succeeded", "POLICY_READY")
     try:
-        run_job(viewer, "check")
+        run_job(viewer, job_id, "check")
     except HTTPError as denial:
         assert denial.code == 403, denial.code
         print("Rundeck viewer: HTTP 403 for job execution")
     else:
         raise AssertionError("Rundeck viewer unexpectedly started the job")
-    await_execution(admin, run_job(operator, "fail"), "failed", "INJECTED_FAILURE")
-    executions = api(admin, f"/job/{JOB}/executions")
+    await_execution(admin, run_job(operator, job_id, "fail"), "failed", "INJECTED_FAILURE")
+    executions = api(admin, f"/job/{job_id}/executions")
     assert executions["paging"]["total"] == 2, executions["paging"]
 
 

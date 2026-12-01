@@ -1,5 +1,4 @@
-- id: 7b283067-16c6-483d-b305-4d2c7adeacad
-  name: policy-readiness
+- name: policy-readiness
   group: lab
   description: Check the fixed synthetic service or record a controlled failure.
   executionEnabled: true
