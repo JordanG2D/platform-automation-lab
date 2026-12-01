@@ -33,7 +33,7 @@ Explain why liveness is green when readiness is red, why the operator reapplies 
 
 On a disposable Docker runner, import the same verified archive with `skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke` and run `bash scripts/qualify-rundeck.sh`. It starts a fresh Rundeck server, imports the project job, and exercises separate operator and viewer credentials. Read the successful readiness trace, the denied viewer request, and the injected controlled failure. Explain why the fixed destination is operator configuration and why the job accepts only the check and fail modes.
 
-To repeat against the actual OKD Route, start the disposable Rundeck instance with its fixed `LAB_PROBE_URL` set to the trusted Route URL instead of the fixture container URL. Supply the lab CA to that isolated instance if needed and retain actual end-to-end results separately.
+To repeat against an actual OKD Route from a disposable Linux runner, set `LAB_PROBE_URL` to the HTTPS Route origin and `LAB_PROBE_CA` to its trusted CA file before invoking the same Rundeck harness. The runner must resolve and reach the Route and must have TCP 4440 free on loopback. Record this integrated result separately from the fixture-network exercise.
 
 ## 5. Capture and tear down
 

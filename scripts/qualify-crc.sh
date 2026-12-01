@@ -2,6 +2,9 @@
 set -euo pipefail
 umask 077
 project=platform-lab
+[[ ${GITHUB_ACTIONS:-} == true ]]
+server=$(oc config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+[[ $server == https://api.crc.testing:6443 ]]
 oc get clusterversion -o jsonpath='{.items[0].status.desired.version}{"\n"}'
 oc wait --for=condition=Ready node --all --timeout=180s
 oc create namespace "$project"
@@ -30,6 +33,9 @@ bash scripts/push-release.sh "$route/$project/policy"
 context=$(oc config current-context)
 bash scripts/qualify-rollout.sh okd "$context" "$project" \
   "image-registry.openshift-image-registry.svc:5000/$project/policy"
+hostname=$(oc -n "$project" get route policy-demo -o jsonpath='{.spec.host}')
+LAB_PROBE_URL="https://$hostname" LAB_PROBE_CA=/usr/local/share/ca-certificates/platform-lab-crc.crt \
+  bash scripts/qualify-rundeck.sh
 oc delete namespace "$project" --wait=true --timeout=120s
 if oc get namespace "$project" --ignore-not-found -o name | grep -q .; then
   echo 'Disposable namespace is still present'; exit 1
