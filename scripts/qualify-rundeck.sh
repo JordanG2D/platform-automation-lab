@@ -11,20 +11,23 @@ cleanup() {
 docker network create policy-rundeck
 trap cleanup EXIT
 docker run -d --name policy-rundeck-target --network policy-rundeck policy-lab:smoke
-export LAB_ADMIN_PASSWORD LAB_OPERATOR_PASSWORD LAB_VIEWER_PASSWORD
-LAB_ADMIN_PASSWORD=$(openssl rand -hex 24)
-LAB_OPERATOR_PASSWORD=$(openssl rand -hex 24)
-LAB_VIEWER_PASSWORD=$(openssl rand -hex 24)
-printf 'admin: %s,user,admin\noperator: %s,user,lab-operator\nviewer: %s,user,lab-viewer\n' \
-  "$LAB_ADMIN_PASSWORD" "$LAB_OPERATOR_PASSWORD" "$LAB_VIEWER_PASSWORD" > "$tmp/realm.properties"
-chmod 644 "$tmp/realm.properties"
-rundeck_image=${RUNDECK_IMAGE:-rundeck/rundeck:5.20.1}
+export LAB_ADMIN_TOKEN LAB_OPERATOR_TOKEN LAB_VIEWER_TOKEN
+LAB_ADMIN_TOKEN=$(openssl rand -hex 32)
+LAB_OPERATOR_TOKEN=$(openssl rand -hex 32)
+LAB_VIEWER_TOKEN=$(openssl rand -hex 32)
+printf 'lab-admin: %s,admin\nlab-operator: %s,lab-operator\nlab-viewer: %s,lab-viewer\n' \
+  "$LAB_ADMIN_TOKEN" "$LAB_OPERATOR_TOKEN" "$LAB_VIEWER_TOKEN" > "$tmp/tokens.properties"
+printf 'admin: %s,user,admin\n' "$(openssl rand -hex 32)" > "$tmp/realm.properties"
+chmod 644 "$tmp/tokens.properties" "$tmp/realm.properties"
+rundeck_image=${RUNDECK_IMAGE:-rundeck/rundeck@sha256:44e6f7d14fe80e272bcb923ca3dff9cf6f91261e1a0b4c6409a961dee4afda07}
 docker pull "$rundeck_image"
 rundeck_digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$rundeck_image")
 printf 'Rundeck image: %s\n' "$rundeck_digest"
 docker run -d --name policy-rundeck --network policy-rundeck -p 127.0.0.1:4440:4440 \
   -e RUNDECK_GRAILS_URL=http://127.0.0.1:4440 \
   -e LAB_PROBE_URL=http://policy-rundeck-target:8080 \
+  -e RUNDECK_TOKENS_FILE=/home/rundeck/etc/tokens.properties \
+  -v "$tmp/tokens.properties:/home/rundeck/etc/tokens.properties:ro" \
   -v "$tmp/realm.properties:/home/rundeck/server/config/realm.properties:ro" \
   -v "$PWD/rundeck/lab.aclpolicy:/home/rundeck/etc/lab.aclpolicy:ro" \
   "$rundeck_digest"

@@ -19,3 +19,5 @@ Keep the failed gate, corrective action and resulting claim when updating this r
 [Run 1](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46684982932) built both OCI archives and passed source validation. The first container readiness request hit a connection reset during startup. Downstream jobs were skipped. The next revision bounds retries across startup socket errors and retains container logs before cleanup.
 
 [Run 2](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46685333728) passed the restricted container smoke. The kind cluster and local registry started and verified both manifest digests. The rollout harness then exited before Ansible because its usage expression was parsed as a shell pipeline. Rundeck hit a startup connection reset before login. The rollout argument parser and Rundeck startup retry were corrected for the next attempt.
+
+Run 4 reached the Rundeck login page while database migrations were still active. Its form login returned HTTP 404. The next run used three separate disposable API tokens with configured roles and waited for authenticated system readiness before provisioning the fixture project.

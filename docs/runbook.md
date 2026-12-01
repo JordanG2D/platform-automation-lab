@@ -31,7 +31,7 @@ Explain why liveness is green when readiness is red, why the operator reapplies 
 
 ## 4. Exercise Rundeck
 
-On a disposable Docker runner, import the same verified archive with `skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke` and run `bash scripts/qualify-rundeck.sh`. It starts a fresh Rundeck server, imports the project job, and exercises separate operator and viewer sessions. Read the successful readiness trace, the denied viewer request, and the injected controlled failure. Explain why the fixed destination is operator configuration and why the job accepts only the check and fail modes.
+On a disposable Docker runner, import the same verified archive with `skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke` and run `bash scripts/qualify-rundeck.sh`. It starts a fresh Rundeck server, imports the project job, and exercises separate operator and viewer credentials. Read the successful readiness trace, the denied viewer request, and the injected controlled failure. Explain why the fixed destination is operator configuration and why the job accepts only the check and fail modes.
 
 To repeat against the actual OKD Route, start the disposable Rundeck instance with its fixed `LAB_PROBE_URL` set to the trusted Route URL instead of the fixture container URL. Supply the lab CA to that isolated instance if needed and retain actual end-to-end results separately.
 

@@ -1,12 +1,10 @@
-"""Exercise the real Rundeck API with three separate login sessions."""
-import http.cookiejar
+"""Exercise the real Rundeck API with three separate scoped credentials."""
 import json
 import os
 from pathlib import Path
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.request import Request, urlopen
 
 BASE = "http://127.0.0.1:4440"
 API = "/api/41"
@@ -14,32 +12,19 @@ PROJECT = "platform-lab"
 JOB = "7b283067-16c6-483d-b305-4d2c7adeacad"
 
 
-def request(session, path, data=None, media="application/json", method=None):
+def request(token, path, data=None, media="application/json", method=None):
     call = Request(
         BASE + path, data=data, method=method,
-        headers={"Accept": "application/json", "Content-Type": media},
+        headers={"Accept": "application/json", "Content-Type": media, "X-Rundeck-Auth-Token": token},
     )
-    with session.open(call, timeout=10) as response:
-        return response.read(), response.url
+    with urlopen(call, timeout=10) as response:
+        return response.read()
 
 
 def api(session, path, payload=None, method=None):
     data = None if payload is None else json.dumps(payload).encode()
-    raw, _ = request(session, API + path, data, method=method)
+    raw = request(session, API + path, data, method=method)
     return json.loads(raw)
-
-
-def login(user, password):
-    session = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    request(session, "/user/login")
-    data = urlencode({"j_username": user, "j_password": password}).encode()
-    _, destination = request(
-        session, "/j_security_check", data, "application/x-www-form-urlencoded"
-    )
-    if destination.endswith(("/user/login", "/user/error")):
-        raise RuntimeError(f"Rundeck login failed for {user}")
-    assert any(item["name"] == PROJECT for item in api(session, "/projects")) or user == "admin"
-    return session
 
 
 def run_job(session, mode):
@@ -63,31 +48,28 @@ def await_execution(session, result, expected, marker):
 
 def main():
     deadline = time.monotonic() + 180
-    readiness = build_opener()
+    admin = os.environ["LAB_ADMIN_TOKEN"]
     while True:
         try:
-            request(readiness, "/user/login")
+            info = api(admin, "/system/info")
             break
-        except (URLError, OSError):
+        except (URLError, OSError, json.JSONDecodeError):
             if time.monotonic() >= deadline:
                 raise
             time.sleep(3)
-
-    admin = login("admin", os.environ["LAB_ADMIN_PASSWORD"])
-    info = api(admin, "/system/info")
     print(f"Rundeck version: {info['system']['rundeck']['version']}")
     api(admin, "/projects", {"name": PROJECT, "config": {}}, "POST")
     definition = Path("rundeck/probe.yaml").read_bytes()
-    raw, _ = request(
+    raw = request(
         admin, f"{API}/project/{PROJECT}/jobs/import?fileformat=yaml&dupeOption=create",
         definition, "application/yaml",
     )
     imported = json.loads(raw)
     assert any(job["id"] == JOB for job in imported["succeeded"]), imported
 
-    operator = login("operator", os.environ["LAB_OPERATOR_PASSWORD"])
-    viewer = login("viewer", os.environ["LAB_VIEWER_PASSWORD"])
-    assert api(viewer, f"/job/{JOB}/info")["id"] == JOB
+    operator = os.environ["LAB_OPERATOR_TOKEN"]
+    viewer = os.environ["LAB_VIEWER_TOKEN"]
+    assert any(job["id"] == JOB for job in api(viewer, f"/project/{PROJECT}/jobs"))
     await_execution(admin, run_job(operator, "check"), "succeeded", "POLICY_READY")
     try:
         run_job(viewer, "check")
