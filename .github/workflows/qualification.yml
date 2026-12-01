@@ -146,9 +146,9 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/ansible"
           "$RUNNER_TEMP/ansible/bin/pip" install ansible-core==2.20.5
           echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
-      - name: Boot the pinned OKD bundle on the isolated runner
+      - name: Install CRC 2.64.0 and prepare virtualization
         run: |
-          release=https://mirror.openshift.com/pub/cgw/crc/2.63.0/crc-linux-amd64.tar.xz
+          release=https://mirror.openshift.com/pub/cgw/crc/2.64.0/crc-linux-amd64.tar.xz
           curl -fsSL --max-time 300 "$release" -o "$RUNNER_TEMP/crc.tar.xz"
           checksum=$(curl -fsSL "$release.sha256" | awk '{print $1}')
           [[ $checksum =~ ^[0-9a-f]{64}$ ]]
@@ -167,8 +167,13 @@ jobs:
           crc config set network-mode user
           crc config set cpus 4
           crc config set memory 11264
-          sudo -u "$(id -un)" -H crc setup
-          if sudo -u "$(id -un)" -H crc start > "$RUNNER_TEMP/crc-start.log" 2>&1; then
+      - name: Download and configure the official OKD bundle
+        timeout-minutes: 14
+        run: sudo -u "$(id -un)" -H crc setup
+      - name: Boot the OKD control plane
+        timeout-minutes: 15
+        run: |
+          if timeout --kill-after=20s 13m sudo -u "$(id -un)" -H crc start > "$RUNNER_TEMP/crc-start.log" 2>&1; then
             echo 'CRC start completed'
           else
             grep -Eiv 'password|credential|oc login|username|token' "$RUNNER_TEMP/crc-start.log" | tail -50
