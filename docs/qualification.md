@@ -1,20 +1,31 @@
 # Qualification record
 
-The source was developed with AI-assisted engineering under Joshua Jordan's approved commission. Founder operation is recorded when personally exercised. This initial record is updated from actual runs.
+Joshua Jordan approved the commission. AI-assisted engineering implemented and exercised the lab. This record credits personally performed founder operation only after an observed founder exercise.
 
-| Acceptance criterion | Boundary and current observation |
+## Hosted acceptance
+
+[Passing run 10](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46686926909) exercised source revision `7e05dcaca63ae3362b5d9718868222fd99955ea9`. Runner jobs used isolated Linux VMs. Kind v0.33.0 booted Kubernetes v1.37.0. Ansible Core 2.18.12 and Rundeck 5.20.1 ran the automation checks.
+
+| Criterion | Recorded result | Boundary |
+| --- | --- | --- |
+| CI build, immutable release and smoke | **Pass.** Two OCI images built. The healthy image returned readiness and the expected synthetic policy under UID 12345 with a read-only filesystem and dropped capabilities. Release archive and manifest checksums verified. | GitHub-hosted runner and local registry |
+| Ansible convergence | **Pass.** The first reconciliation changed the deployment resources. The second returned `changed=0`. | Kubernetes in kind |
+| Runtime identity and scoped access | **Pass.** The ready pod image ID matched the expected manifest digest. A short-lived observer token read the named deployment and received a forbidden response when listing secrets. The namespace enforced Kubernetes Restricted pod security. | Kubernetes in kind |
+| Failure and rollback | **Pass.** The deliberately unhealthy image stayed running and unready. The deployment exceeded its progress deadline. Reapplying the healthy digest recovered readiness and the synthetic policy response. | Kubernetes in kind |
+| Rundeck | **Pass.** Execution 1 succeeded with `POLICY_READY`. The viewer received HTTP 403 and added no execution. Execution 2 failed with `INJECTED_FAILURE`. | Native Rundeck and the synthetic container on an isolated Docker network |
+| OKD workload, SCC, TLS Route and integrated Rundeck | Awaiting the dedicated [CRC run](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46687088517). | Separate real OKD gate |
+| Teardown | **Pass for hosted kind.** The cleanup step removed the cluster and registry. The Rundeck harness removes its disposable containers, network and token file on exit. | Hosted CI. Dedicated Proxmox placement is unverified |
+
+| Image in run 10 | OCI manifest digest |
 | --- | --- |
-| Source behavior | Local Node assertions for the policy response, readiness states and rejected requests passed |
-| Container build and smoke | GitHub Actions path implemented. Run evidence pending |
-| Ansible convergence and rollback | GitHub Actions path implemented for kind. Run evidence pending |
-| Rundeck allowed, denied and failed execution | Native API proof implemented. Run evidence pending |
-| OpenShift workload, restricted SCC, Route, image identity, Ansible and rollback | Unqualified. The existing Proxmox facility is documented, but this session could not open the SSH transport to verify spare capacity or obtain an isolated OKD endpoint |
-| Rundeck against an OKD Route | Unqualified. CI checks a separate Docker fixture network |
-| Evidence, costs and cleanup | No dedicated VM, paid infrastructure or persistent credentials were created. The CI runner records the release and component results in workflow logs |
+| Healthy | `sha256:29ccf05b2c94c5228498bd5bbd8fe71e5ab67058ca54bd36dae364a5fd9a6b61` |
+| Unhealthy | `sha256:0ab58ea26dc3d2b2b754499c5f858488a5995c19614725d557e55cec82d158a1` |
 
-Keep the failed gate, corrective action and resulting claim when updating this record. Treat local, hosted CI and deployed OKD results as different evidence boundaries.
+Workflow artifacts expire after two days. The recorded revision, input identity, manifest digests and job outcomes remain in the public run. Rebuild from the reviewed revision when the release archive is unavailable and record the newly generated identities.
 
-## Initial hosted attempt
+No dedicated VM, paid infrastructure or persistent credentials were provisioned. [Practice the release, recovery and authorization exercises](runbook.md).
+
+## Earlier failures and corrections
 
 [Run 1](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46684982932) built both OCI archives and passed source validation. The first container readiness request hit a connection reset during startup. Downstream jobs were skipped. The next revision bounds retries across startup socket errors and retains container logs before cleanup.
 
