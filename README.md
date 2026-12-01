@@ -9,6 +9,8 @@ A disposable engineering lab for a synthetic policy endpoint. GitHub Actions bui
 | Rundeck | Runs one fixed readiness job with separate operator and viewer identities |
 | GitHub Actions | Builds and checks the release and supplies a short-lived handoff artifact |
 
+The [integrated qualification run](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46696211655) passed the release, Kubernetes, Rundeck and native OKD jobs.
+
 [Architecture and environment](docs/architecture.md) · [Founder exercise and operator runbook](docs/runbook.md) · [Qualification record](docs/qualification.md) · [GitHub Actions](https://github.com/JordanG2D/platform-automation-lab/actions)
 
 The service is a small original fixture shaped around the public [Durable Policy Workflow](https://github.com/JordanG2D/durable-policy-workflow). It exposes deterministic readiness and one synthetic read-only policy response. It has no applicant data, providers, persistent state or proprietary dependencies.

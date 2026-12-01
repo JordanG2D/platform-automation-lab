@@ -2,7 +2,7 @@
 
 ## 1. Identify the build
 
-Open the [qualification workflow](https://github.com/JordanG2D/platform-automation-lab/actions/workflows/qualification.yml). Record the source revision, the runner results, and the healthy and unhealthy image digests from the release job. Download and extract its `platform-lab-release` artifact into `release/`. Use a runner with the same OS architecture, `oc`, Ansible Core, Skopeo, jq, curl and trusted registry credentials. From the repository root, verify `(cd release && sha256sum -c SHA256SUMS)`. Build a new artifact from the reviewed revision if the short-lived CI artifact has expired.
+Start with the [passing integrated run](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46696211655). To repeat the hosted exercise, open the [qualification workflow](https://github.com/JordanG2D/platform-automation-lab/actions/workflows/qualification.yml) and select **Run workflow → Boot disposable OKD and execute its deployment qualification**. Record the source revision, the runner results, and the healthy and unhealthy image digests from the release job. Download and extract its `platform-lab-release` artifact into `release/`. Use a runner with the same OS architecture, `oc`, Ansible Core, Skopeo, jq, curl and trusted registry credentials. From the repository root, verify `(cd release && sha256sum -c SHA256SUMS)`. Build a new artifact from the reviewed revision if the short-lived CI artifact has expired.
 
 ## 2. Deploy in the disposable OKD project
 
