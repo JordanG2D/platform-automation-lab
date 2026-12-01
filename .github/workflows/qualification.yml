@@ -191,6 +191,6 @@ jobs:
         if: always()
         run: |
           if command -v crc >/dev/null; then
-            crc status || true
-            crc delete -f
+            sudo -u "$(id -un)" -H crc status || true
+            sudo -u "$(id -un)" -H crc delete -f
           fi

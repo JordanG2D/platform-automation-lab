@@ -15,7 +15,21 @@ apply() {
   ansible-playbook -i localhost, ansible/apply.yaml -e "lab_context=$context" \
     -e "lab_namespace=$project" -e "lab_platform=$platform" -e "lab_image=$1"
 }
-wait_ready() { "${base[@]}" rollout status deployment/policy-demo --timeout=75s; }
+ready_wait=75s
+failure_wait=70s
+if [[ $platform == okd ]]; then
+  ready_wait=165s
+  failure_wait=155s
+fi
+wait_ready() {
+  if "${base[@]}" rollout status deployment/policy-demo --timeout="$ready_wait"; then
+    return
+  fi
+  "${base[@]}" get pods -l app=policy-demo -o wide >&2 || true
+  "${base[@]}" describe pods -l app=policy-demo >&2 || true
+  "${base[@]}" get events --sort-by=.lastTimestamp >&2 || true
+  return 1
+}
 runtime_identity() {
   local statuses
   statuses=$("${base[@]}" get pods -l app=policy-demo -o json)
@@ -70,7 +84,7 @@ healthy=1
 trap 'if [[ $healthy == 0 ]]; then apply "$good" && wait_ready || echo "Emergency rollback failed" >&2; fi; rm -f "$credentials"; if [[ -n ${forward:-} ]]; then kill "$forward" 2>/dev/null || true; fi' EXIT
 healthy=0
 apply "$bad"
-if failed=$("${base[@]}" rollout status deployment/policy-demo --timeout=70s 2>&1); then
+if failed=$("${base[@]}" rollout status deployment/policy-demo --timeout="$failure_wait" 2>&1); then
   echo 'Unhealthy image unexpectedly completed rollout'; exit 1
 fi
 printf '%s\n' "$failed"

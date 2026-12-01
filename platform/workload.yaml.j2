@@ -40,7 +40,7 @@ metadata:
 spec:
   replicas: 1
   revisionHistoryLimit: 3
-  progressDeadlineSeconds: 40
+  progressDeadlineSeconds: {{ 120 if lab_platform == 'okd' else 40 }}
   strategy:
     rollingUpdate:
       maxSurge: 1

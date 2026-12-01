@@ -20,6 +20,13 @@ oc -n openshift-ingress-operator get secret router-ca -o jsonpath='{.data.tls\.c
 sudo update-ca-certificates > /dev/null
 
 oc -n "$project" create serviceaccount image-pusher
+oc -n "$project" create serviceaccount policy-demo --dry-run=client -o yaml |
+  oc apply --server-side --field-manager=platform-lab -f -
+if ! oc -n "$project" auth can-i get imagestreams/layers \
+  --as="system:serviceaccount:$project:policy-demo"; then
+  oc -n "$project" create rolebinding lab-image-puller \
+    --clusterrole=system:image-puller --serviceaccount="$project:policy-demo"
+fi
 oc -n "$project" create rolebinding lab-image-pusher \
   --clusterrole=system:image-builder --serviceaccount="$project:image-pusher"
 token=$(oc -n "$project" create token image-pusher --duration=15m)
