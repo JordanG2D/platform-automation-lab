@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-platform=${1:?usage: bash scripts/qualify-rollout.sh {kind|okd} CONTEXT PROJECT REGISTRY/REPOSITORY}
+platform=${1:?set platform to kind or okd}
 context=${2:?explicit context required}
 project=${3:?explicit project required}
 repository=${4:?registry repository required}
@@ -54,7 +54,7 @@ server=$("$cli" --context "$context" config view --minify -o jsonpath='{.cluster
 credentials=$(mktemp)
 chmod 600 "$credentials"
 trap 'rm -f "$credentials"; if [[ -n ${forward:-} ]]; then kill "$forward" 2>/dev/null || true; fi' EXIT
-"$cli" --context "$context" config view --minify --flatten -o json |
+"$cli" --context "$context" config view --raw --minify --flatten -o json |
   jq --arg server "$server" 'del(.users[].user) | .clusters[0].cluster.server=$server' > "$credentials"
 scoped=("$cli" --kubeconfig "$credentials" --token "$observer" -n "$project")
 "${scoped[@]}" get deployment policy-demo -o name
