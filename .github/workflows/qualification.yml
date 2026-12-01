@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   release:
     name: Build and smoke OCI artifacts
@@ -35,8 +39,8 @@ jobs:
           skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke
           docker run -d --name policy-smoke --read-only --user 12345 --cap-drop ALL \
             --security-opt no-new-privileges -p 127.0.0.1:18080:8080 policy-lab:smoke
-          trap 'docker rm -fv policy-smoke' EXIT
-          curl -fsS --retry 12 --retry-connrefused --max-time 4 http://127.0.0.1:18080/readyz | jq -e '.ready'
+          trap 'docker logs policy-smoke; docker rm -fv policy-smoke' EXIT
+          curl -fsS --retry 6 --retry-all-errors --retry-max-time 25 --max-time 4 http://127.0.0.1:18080/readyz | jq -e '.ready'
           curl -fsS http://127.0.0.1:18080/v1/policy/demo | jq -e '.state == "DOCUMENTS_DELIVERED"'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

@@ -13,3 +13,7 @@ The source was developed with AI-assisted engineering under Joshua Jordan's appr
 | Evidence, costs and cleanup | No dedicated VM, paid infrastructure or persistent credentials were created. The CI runner records the release and component results in workflow logs |
 
 Keep the failed gate, corrective action and resulting claim when updating this record. Treat local, hosted CI and deployed OKD results as different evidence boundaries.
+
+## Initial hosted attempt
+
+[Run 1](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46684982932) built both OCI archives and passed source validation. The first container readiness request hit a connection reset during startup. Downstream jobs were skipped. The next revision bounds retries across startup socket errors and retains container logs before cleanup.

@@ -25,7 +25,7 @@ runtime_identity() {
   ' <<< "$statuses"
 }
 smoke() {
-  curl -fsS --max-time 8 --retry 4 --retry-connrefused "$endpoint/readyz" | jq -e '.ready == true'
+  curl -fsS --max-time 8 --retry 4 --retry-all-errors --retry-max-time 15 "$endpoint/readyz" | jq -e '.ready == true'
   curl -fsS --max-time 8 "$endpoint/v1/policy/demo" | jq -e '.policy == "synthetic-demo" and .state == "DOCUMENTS_DELIVERED"'
 }
 
