@@ -1,0 +1,51 @@
+description: Give lab identities visibility of the single synthetic project
+context:
+  application: rundeck
+for:
+  project:
+    - equals:
+        name: platform-lab
+      allow: [read]
+by:
+  group: [lab-operator, lab-viewer]
+---
+description: Let a lab operator read and run the fixed readiness job
+context:
+  project: platform-lab
+for:
+  resource:
+    - equals:
+        kind: job
+      allow: [read]
+    - equals:
+        kind: node
+      allow: [read]
+    - equals:
+        kind: event
+      allow: [read, create]
+  job:
+    - equals:
+        name: policy-readiness
+        group: lab
+      allow: [read, view, run]
+  node:
+    - allow: [read, run]
+by:
+  group: lab-operator
+---
+description: Let a lab viewer inspect the job and explicitly deny its execution
+context:
+  project: platform-lab
+for:
+  resource:
+    - equals:
+        kind: job
+      allow: [read]
+  job:
+    - equals:
+        name: policy-readiness
+        group: lab
+      allow: [read, view]
+      deny: [run]
+by:
+  group: lab-viewer

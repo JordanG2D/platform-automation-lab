@@ -1,0 +1,26 @@
+---
+- name: Reconcile the synthetic workload in a pre-created disposable project
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Check explicit context, lab project and immutable image
+      ansible.builtin.assert:
+        that:
+          - lab_context is defined and lab_context | length > 0
+          - lab_namespace is match('^platform-lab(-[a-z0-9]+)?$')
+          - lab_image is match('^[A-Za-z0-9._:/-]+@sha256:[0-9a-f]{64}$')
+          - lab_platform in ['okd', 'kind']
+    - name: Reconcile service account, permissions, workload and service
+      ansible.builtin.command:
+        argv: ["{{ 'oc' if lab_platform == 'okd' else 'kubectl' }}", --context, "{{ lab_context }}", -n, "{{ lab_namespace }}", apply, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', '../platform/workload.yaml.j2') }}"
+      register: apply_workload
+      changed_when: apply_workload.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+    - name: Reconcile the edge TLS route on OKD
+      ansible.builtin.command:
+        argv: [oc, --context, "{{ lab_context }}", -n, "{{ lab_namespace }}", apply, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.file', '../platform/route.yaml') }}"
+      register: apply_route
+      changed_when: apply_route.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+      when: lab_platform == 'okd'

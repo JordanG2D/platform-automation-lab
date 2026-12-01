@@ -1,0 +1,36 @@
+- id: 7b283067-16c6-483d-b305-4d2c7adeacad
+  name: policy-readiness
+  group: lab
+  description: Check the fixed synthetic service or record a controlled failure.
+  executionEnabled: true
+  scheduleEnabled: false
+  nodeFilterEditable: false
+  nodesSelectedByDefault: false
+  dispatch:
+    threadcount: 1
+    keepgoing: false
+  timeout: 25s
+  options:
+    - name: mode
+      required: true
+      enforced: true
+      values: [check, fail]
+      value: check
+  sequence:
+    keepgoing: false
+    strategy: node-first
+    commands:
+      - script: |
+          #!/bin/sh
+          set -eu
+          case "${RD_OPTION_MODE:-}" in
+            check)
+              curl -fsS --connect-timeout 2 --max-time 4 --retry 1 --retry-max-time 10 "${LAB_PROBE_URL:?}/readyz"
+              printf '\nPOLICY_READY\n'
+              ;;
+            fail)
+              printf 'INJECTED_FAILURE\n' >&2
+              exit 24
+              ;;
+            *) exit 2 ;;
+          esac

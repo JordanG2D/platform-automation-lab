@@ -1,0 +1,109 @@
+name: Lab qualification
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Build and smoke OCI artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Validate source
+        run: |
+          node --check app/server.mjs
+          node --test app/server.test.mjs
+          for script in scripts/*.sh; do bash -n "$script"; done
+          python3 -m py_compile scripts/rundeck-check.py
+      - name: Build OCI archives
+        run: |
+          command -v skopeo || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          docker buildx create --name policy-oci --driver docker-container --use
+          bash scripts/build-release.sh
+      - name: Exercise image as an arbitrary non-root UID
+        run: |
+          skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke
+          docker run -d --name policy-smoke --read-only --user 12345 --cap-drop ALL \
+            --security-opt no-new-privileges -p 127.0.0.1:18080:8080 policy-lab:smoke
+          trap 'docker rm -fv policy-smoke' EXIT
+          curl -fsS --retry 12 --retry-connrefused --max-time 4 http://127.0.0.1:18080/readyz | jq -e '.ready'
+          curl -fsS http://127.0.0.1:18080/v1/policy/demo | jq -e '.state == "DOCUMENTS_DELIVERED"'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: platform-lab-release
+          path: release/
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
+
+  rollout:
+    name: Ansible and Kubernetes rollout recovery (kind)
+    runs-on: ubuntu-24.04
+    needs: release
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: platform-lab-release
+          path: release
+      - name: Prepare isolated Kubernetes and registry
+        run: |
+          command -v skopeo || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          kind version
+          kubectl version --client
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install ansible-core==2.18.12
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+          docker run -d --name policy-registry -p 127.0.0.1:5000:5000 registry:2.8.3
+          kind create cluster --name policy --config platform/kind.yaml --wait 120s
+          docker network connect kind policy-registry
+          docker exec policy-control-plane mkdir -p /etc/containerd/certs.d/localhost:5000
+          printf '[host."http://policy-registry:5000"]\n  capabilities = ["pull", "resolve"]\n' |
+            docker exec -i policy-control-plane sh -c 'cat > /etc/containerd/certs.d/localhost:5000/hosts.toml'
+          kubectl --context kind-policy create namespace platform-lab
+          kubectl --context kind-policy label namespace platform-lab pod-security.kubernetes.io/enforce=restricted
+      - name: Verify and publish digests to ephemeral registry
+        run: bash scripts/push-release.sh localhost:5000/policy
+      - name: Exercise convergence, scoped authorization and rollback
+        run: |
+          ansible-playbook --version
+          bash scripts/qualify-rollout.sh kind kind-policy platform-lab localhost:5000/policy
+      - name: Remove transient cluster and registry
+        if: always()
+        run: |
+          kind delete cluster --name policy
+          if docker container inspect policy-registry >/dev/null 2>&1; then
+            docker rm -fv policy-registry
+          fi
+
+  rundeck:
+    name: Rundeck authorization and controlled executions
+    runs-on: ubuntu-24.04
+    needs: release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: platform-lab-release
+          path: release
+      - name: Exercise genuine Rundeck against the synthetic service
+        run: |
+          command -v skopeo || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke
+          bash scripts/qualify-rundeck.sh

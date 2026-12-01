@@ -1,0 +1,15 @@
+# Qualification record
+
+The source was developed with AI-assisted engineering under Joshua Jordan's approved commission. Founder operation is recorded when personally exercised. This initial record is updated from actual runs.
+
+| Acceptance criterion | Boundary and current observation |
+| --- | --- |
+| Source behavior | Local Node assertions for the policy response, readiness states and rejected requests passed |
+| Container build and smoke | GitHub Actions path implemented. Run evidence pending |
+| Ansible convergence and rollback | GitHub Actions path implemented for kind. Run evidence pending |
+| Rundeck allowed, denied and failed execution | Native API proof implemented. Run evidence pending |
+| OpenShift workload, restricted SCC, Route, image identity, Ansible and rollback | Unqualified. The existing Proxmox facility is documented, but this session could not open the SSH transport to verify spare capacity or obtain an isolated OKD endpoint |
+| Rundeck against an OKD Route | Unqualified. CI checks a separate Docker fixture network |
+| Evidence, costs and cleanup | No dedicated VM, paid infrastructure or persistent credentials were created. The CI runner records the release and component results in workflow logs |
+
+Keep the failed gate, corrective action and resulting claim when updating this record. Treat local, hosted CI and deployed OKD results as different evidence boundaries.
