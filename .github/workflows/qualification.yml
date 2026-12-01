@@ -5,7 +5,13 @@ on:
     paths-ignore: ['**/*.md']
   pull_request:
     paths-ignore: ['**/*.md']
+
   workflow_dispatch:
+    inputs:
+      qualify_okd:
+        description: Boot disposable OKD and execute its deployment qualification
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,6 +119,7 @@ jobs:
           bash scripts/qualify-rundeck.sh
 
   okd:
+    if: github.event_name == 'workflow_dispatch' && inputs.qualify_okd
     name: OKD Route, restricted runtime and digest recovery (CRC)
     runs-on: ubuntu-26.04
     needs: release

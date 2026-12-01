@@ -68,7 +68,7 @@ def main():
         try:
             request(readiness, "/user/login")
             break
-        except (URLError, TimeoutError):
+        except (URLError, OSError):
             if time.monotonic() >= deadline:
                 raise
             time.sleep(3)
