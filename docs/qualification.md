@@ -13,13 +13,16 @@ Joshua Jordan approved the commission. AI-assisted engineering implemented and e
 | Runtime identity and scoped access | **Pass.** The ready pod image ID matched the expected manifest digest. A short-lived observer token read the named deployment and received a forbidden response when listing secrets. The namespace enforced Kubernetes Restricted pod security. | Kubernetes in kind |
 | Failure and rollback | **Pass.** The deliberately unhealthy image stayed running and unready. The deployment exceeded its progress deadline. Reapplying the healthy digest recovered readiness and the synthetic policy response. | Kubernetes in kind |
 | Rundeck | **Pass.** Execution 1 succeeded with `POLICY_READY`. The viewer received HTTP 403 and added no execution. Execution 2 failed with `INJECTED_FAILURE`. | Native Rundeck and the synthetic container on an isolated Docker network |
-| OKD workload, SCC, TLS Route and integrated Rundeck | **Partial.** [Run 11](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46687088517) booted real OKD 4.22.0-okd-scos.6 with Kubernetes v1.35.5, imported both checked artifacts into the integrated registry and applied the workload and Route via Ansible. The healthy rollout exceeded its 40-second progress deadline before later checks could run. [Run 16](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46690729370) extends the OKD deadline, checks pull authority and collects pod and event diagnostics if rollout stalls. Its deployment verdict is pending. | Separate real OKD gate |
+| Native OKD rollout | **Pass.** [Run 16](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46690729370) imported both exact OCI manifests, applied the workload and TLS Route, matched the ready pod image digest, observed a restricted SCC, passed the TLS smoke test, recorded Ansible `changed=0` and scoped observer access, detected the unhealthy deployment and restored the healthy digest and TLS smoke result. | Disposable CRC 2.63.0 running OKD 4.22.0-okd-scos.6 |
+| Rundeck to the native OKD Route | **Unqualified in run 16.** The optional integrated harness exited before starting the Rundeck container. Its path was hardened to publish a readable CA certificate and verify the Route before starting Rundeck. Standalone Rundeck passed on the same source revision. | Integrated Route check |
 | Teardown | **Pass for hosted kind.** The cleanup step removed the cluster and registry. The Rundeck harness removes its disposable containers, network and token file on exit. | Hosted CI. Dedicated Proxmox placement is unverified |
 
 | Image in run 10 | OCI manifest digest |
 | --- | --- |
 | Healthy | `sha256:29ccf05b2c94c5228498bd5bbd8fe71e5ab67058ca54bd36dae364a5fd9a6b61` |
 | Unhealthy | `sha256:0ab58ea26dc3d2b2b754499c5f858488a5995c19614725d557e55cec82d158a1` |
+
+Run 16 exercised source revision `08295d2667105d2814f25e5d27ac876dce07b575`, Ansible Core 2.20.5 and Kubernetes v1.35.5 on OKD. Its healthy image was `sha256:333f8306d1086852490540d4a720d20d9ddc5e1f4cf4d111b9cb77171509f2f9` and its deliberately unhealthy image was `sha256:0859063c817dd2a3f2851f1a738a2ddc7aab9db7e5902f7ade1c9536ca246466`. The CRC cleanup recorded deletion of the instance after the extra integrated step failed.
 
 Workflow artifacts expire after two days. The recorded revision, input identity, manifest digests and job outcomes remain in the public run. Rebuild from the reviewed revision when the release archive is unavailable and record the newly generated identities.
 
@@ -38,3 +41,5 @@ Run 4 reached the Rundeck login page while database migrations were still active
 [Run 7](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46686247061) authenticated to Rundeck and imported the job. The API assigned an ID different from the harness's assumption. The corrected harness checks the import receipt's project, group and job name, then uses the server-assigned ID for all remaining checks.
 
 The alternate [CRC 2.64 run](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46688610179) verified the signed OKD bundle and reached the end of extraction as its 14-minute setup limit expired. No VM was started. The cleanup action reported that no machine existed. The main qualification path returned to CRC 2.63, which had booted successfully in run 11.
+
+[Run 11](https://github.com/JordanG2D/platform-automation-lab/actions/runs/46687088517) booted OKD and applied the workload and Route. Its healthy pod missed the 40-second progress deadline. Run 16 used a longer healthy convergence window, an explicit check for scoped image-pull authority, and pod/event capture on rollout failures. The native rollout, failure detection and recovery passed.

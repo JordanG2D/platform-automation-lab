@@ -15,8 +15,12 @@ oc patch configs.imageregistry.operator.openshift.io cluster --type=merge \
 oc -n openshift-image-registry rollout status deployment/image-registry --timeout=240s
 route=$(oc -n openshift-image-registry get route default-route -o jsonpath='{.spec.host}')
 [[ $route == *.apps-crc.testing ]]
+ingress_ca=$(mktemp)
+trap 'rm -f "$ingress_ca"' EXIT
 oc -n openshift-ingress-operator get secret router-ca -o jsonpath='{.data.tls\.crt}' |
-  base64 -d | sudo tee /usr/local/share/ca-certificates/platform-lab-crc.crt > /dev/null
+  base64 -d > "$ingress_ca"
+openssl x509 -in "$ingress_ca" -noout
+sudo install -m 0644 "$ingress_ca" /usr/local/share/ca-certificates/platform-lab-crc.crt
 sudo update-ca-certificates > /dev/null
 
 oc -n "$project" create serviceaccount image-pusher
@@ -31,7 +35,7 @@ oc -n "$project" create rolebinding lab-image-pusher \
   --clusterrole=system:image-builder --serviceaccount="$project:image-pusher"
 token=$(oc -n "$project" create token image-pusher --duration=15m)
 auth_directory=$(mktemp -d)
-trap 'rm -rf "$auth_directory"' EXIT
+trap 'rm -rf "$auth_directory"; rm -f "$ingress_ca"' EXIT
 export REGISTRY_AUTH_FILE="$auth_directory/auth.json"
 printf '%s' "$token" | skopeo login --username serviceaccount --password-stdin "$route"
 unset token

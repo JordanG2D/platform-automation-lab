@@ -3,7 +3,9 @@ set -euo pipefail
 tmp=$(mktemp -d)
 cleanup() {
   result=$?
-  if [[ $result != 0 ]]; then docker logs policy-rundeck 2>&1 | tail -60 || true; fi
+  if [[ $result != 0 ]] && docker container inspect policy-rundeck >/dev/null 2>&1; then
+    docker logs policy-rundeck 2>&1 | tail -60 || true
+  fi
   docker rm -fv policy-rundeck policy-rundeck-target > /dev/null 2>&1 || true
   docker network rm policy-rundeck > /dev/null 2>&1 || true
   rm -rf "$tmp"
@@ -11,12 +13,24 @@ cleanup() {
 docker network create policy-rundeck
 trap cleanup EXIT
 if [[ -n ${LAB_PROBE_URL:-} ]]; then
-  [[ $LAB_PROBE_URL =~ ^https://([a-z0-9][a-z0-9.-]+)$ ]]
+  if [[ ! $LAB_PROBE_URL =~ ^https://([a-z0-9][a-z0-9.-]+)$ ]]; then
+    echo 'Rundeck Route must be an HTTPS origin with a DNS hostname' >&2
+    exit 2
+  fi
   host=${BASH_REMATCH[1]}
-  address=$(getent ahostsv4 "$host" | awk 'NR == 1 {print $1}')
-  [[ -n $address ]]
   ca=${LAB_PROBE_CA:?CA file required for the lab Route}
-  [[ -r $ca ]]
+  if [[ ! -r $ca ]]; then
+    echo 'Rundeck runner cannot read the Route CA' >&2
+    exit 2
+  fi
+  address=$(curl --noproxy '*' --cacert "$ca" -fsS --max-time 12 \
+    -o /dev/null -w '%{remote_ip}' "$LAB_PROBE_URL/readyz")
+  if [[ -z $address ]]; then
+    echo 'Rundeck Route preflight produced no remote address' >&2
+    exit 2
+  fi
+  if [[ $address == *:* ]]; then address="[$address]"; fi
+  echo 'Rundeck Route preflight passed with verified TLS'
   network=(--network host --add-host "$host:$address"
     -e RUNDECK_SERVER_ADDRESS=127.0.0.1 -e CURL_CA_BUNDLE=/lab-ca.pem -v "$ca:/lab-ca.pem:ro")
 else
