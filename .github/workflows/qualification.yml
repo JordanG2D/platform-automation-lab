@@ -111,3 +111,74 @@ jobs:
           command -v skopeo || { sudo apt-get update && sudo apt-get install -y skopeo; }
           skopeo copy oci-archive:release/healthy.tar docker-daemon:policy-lab:smoke
           bash scripts/qualify-rundeck.sh
+
+  okd:
+    name: OKD Route, restricted runtime and digest recovery (CRC)
+    runs-on: ubuntu-26.04
+    needs: release
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: platform-lab-release
+          path: release
+      - name: Prepare disposable runner capacity
+        run: |
+          test -c /dev/kvm
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h .
+          free -m
+          sudo apt-get update
+          sudo apt-get install -y skopeo
+          if [[ -f /etc/containers/registries.conf ]] && grep -q '^\[registries\.search\]' /etc/containers/registries.conf; then
+            sudo mv /etc/containers/registries.conf /etc/containers/registries.conf.runner-original
+          fi
+          python3 -m venv "$RUNNER_TEMP/ansible"
+          "$RUNNER_TEMP/ansible/bin/pip" install ansible-core==2.20.5
+          echo "$RUNNER_TEMP/ansible/bin" >> "$GITHUB_PATH"
+      - name: Boot the pinned OKD bundle on the isolated runner
+        run: |
+          release=https://mirror.openshift.com/pub/cgw/crc/2.63.0/crc-linux-amd64.tar.xz
+          curl -fsSL --max-time 300 "$release" -o "$RUNNER_TEMP/crc.tar.xz"
+          checksum=$(curl -fsSL "$release.sha256" | awk '{print $1}')
+          [[ $checksum =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$checksum" "$RUNNER_TEMP/crc.tar.xz" | sha256sum -c
+          tar -C "$RUNNER_TEMP" -xf "$RUNNER_TEMP/crc.tar.xz"
+          sudo install -m 0755 "$RUNNER_TEMP"/crc-linux-*-amd64/crc /usr/local/bin/crc
+          rm -f "$RUNNER_TEMP/crc.tar.xz"
+          sudo apt-get install -y qemu-system-x86 qemu-utils libvirt-daemon libvirt-daemon-system virtiofsd
+          sudo usermod -aG libvirt,kvm "$(id -un)"
+          # Upstream CRC CI disables the libvirt label driver on the disposable hosted VM.
+          printf 'security_driver = "none"\n' | sudo tee /etc/libvirt/qemu.conf >/dev/null
+          sudo systemctl stop apparmor || true
+          sudo systemctl restart libvirtd
+          crc config set preset okd
+          crc config set consent-telemetry no
+          crc config set network-mode user
+          crc config set cpus 4
+          crc config set memory 11264
+          sudo -u "$(id -un)" -H crc setup
+          if sudo -u "$(id -un)" -H crc start > "$RUNNER_TEMP/crc-start.log" 2>&1; then
+            echo 'CRC start completed'
+          else
+            grep -Eiv 'password|credential|oc login|username|token' "$RUNNER_TEMP/crc-start.log" | tail -50
+            exit 1
+          fi
+          sudo install -m 0755 ~/.crc/bin/oc/oc /usr/local/bin/oc
+          echo "KUBECONFIG=$HOME/.crc/machines/crc/kubeconfig" >> "$GITHUB_ENV"
+      - name: Exercise OKD Route, SCC, scoped access and recovery
+        run: |
+          crc version
+          oc version
+          ansible-playbook --version
+          bash scripts/qualify-crc.sh
+      - name: Record cluster state on failure and remove disposable VM
+        if: always()
+        run: |
+          if command -v crc >/dev/null; then
+            crc status || true
+            crc delete -f
+          fi

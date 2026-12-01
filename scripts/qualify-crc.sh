@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+project=platform-lab
+oc get clusterversion -o jsonpath='{.items[0].status.desired.version}{"\n"}'
+oc wait --for=condition=Ready node --all --timeout=180s
+oc create namespace "$project"
+
+# This cluster is a disposable, single-job OKD instance.
+oc patch configs.imageregistry.operator.openshift.io cluster --type=merge \
+  -p '{"spec":{"managementState":"Managed","storage":{"emptyDir":{}},"defaultRoute":true}}'
+oc -n openshift-image-registry rollout status deployment/image-registry --timeout=240s
+route=$(oc -n openshift-image-registry get route default-route -o jsonpath='{.spec.host}')
+[[ $route == *.apps-crc.testing ]]
+oc -n openshift-ingress-operator get secret router-ca -o jsonpath='{.data.tls\.crt}' |
+  base64 -d | sudo tee /usr/local/share/ca-certificates/platform-lab-crc.crt > /dev/null
+sudo update-ca-certificates > /dev/null
+
+oc -n "$project" create serviceaccount image-pusher
+oc -n "$project" create rolebinding lab-image-pusher \
+  --clusterrole=system:image-builder --serviceaccount="$project:image-pusher"
+token=$(oc -n "$project" create token image-pusher --duration=15m)
+auth_directory=$(mktemp -d)
+trap 'rm -rf "$auth_directory"' EXIT
+export REGISTRY_AUTH_FILE="$auth_directory/auth.json"
+printf '%s' "$token" | skopeo login --username serviceaccount --password-stdin "$route"
+unset token
+bash scripts/push-release.sh "$route/$project/policy"
+
+context=$(oc config current-context)
+bash scripts/qualify-rollout.sh okd "$context" "$project" \
+  "image-registry.openshift-image-registry.svc:5000/$project/policy"
+oc delete namespace "$project" --wait=true --timeout=120s
+if oc get namespace "$project" --ignore-not-found -o name | grep -q .; then
+  echo 'Disposable namespace is still present'; exit 1
+fi
+echo 'Disposable OKD namespace removed'
