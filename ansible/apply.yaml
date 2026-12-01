@@ -3,6 +3,9 @@
   hosts: localhost
   connection: local
   gather_facts: false
+  vars:
+    lab_cli: "{{ 'oc' if lab_platform == 'okd' else 'kubectl' }}"
+    manifests: "{{ ['../platform/workload.yaml.j2', '../platform/route.yaml'] if lab_platform == 'okd' else ['../platform/workload.yaml.j2'] }}"
   tasks:
     - name: Check explicit context, lab project and immutable image
       ansible.builtin.assert:
@@ -11,16 +14,20 @@
           - lab_namespace is match('^platform-lab(-[a-z0-9]+)?$')
           - lab_image is match('^[A-Za-z0-9._:/-]+@sha256:[0-9a-f]{64}$')
           - lab_platform in ['okd', 'kind']
-    - name: Reconcile service account, permissions, workload and service
+    - name: Compare live configuration with server-side dry run
       ansible.builtin.command:
-        argv: ["{{ 'oc' if lab_platform == 'okd' else 'kubectl' }}", --context, "{{ lab_context }}", -n, "{{ lab_namespace }}", apply, -f, "-"]
-        stdin: "{{ lookup('ansible.builtin.template', '../platform/workload.yaml.j2') }}"
-      register: apply_workload
-      changed_when: apply_workload.stdout_lines | reject('search', ' unchanged$') | list | length > 0
-    - name: Reconcile the edge TLS route on OKD
+        argv: ["{{ lab_cli }}", --context, "{{ lab_context }}", -n, "{{ lab_namespace }}", diff, --server-side, --field-manager=platform-lab, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', item) }}"
+      loop: "{{ manifests }}"
+      register: comparison
+      changed_when: false
+      failed_when: comparison.rc not in [0, 1]
+    - name: Apply only manifests with a server-side difference
       ansible.builtin.command:
-        argv: [oc, --context, "{{ lab_context }}", -n, "{{ lab_namespace }}", apply, -f, "-"]
-        stdin: "{{ lookup('ansible.builtin.file', '../platform/route.yaml') }}"
-      register: apply_route
-      changed_when: apply_route.stdout_lines | reject('search', ' unchanged$') | list | length > 0
-      when: lab_platform == 'okd'
+        argv: ["{{ lab_cli }}", --context, "{{ lab_context }}", -n, "{{ lab_namespace }}", apply, --server-side, --field-manager=platform-lab, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', item.item) }}"
+      loop: "{{ comparison.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.rc == 1
+      changed_when: true
